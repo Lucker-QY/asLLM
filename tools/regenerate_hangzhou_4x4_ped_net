@@ -1,0 +1,84 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+DATA_DIR="$ROOT_DIR/data/raw_data/hangzhou_4x4_gudang_18041610_1h"
+
+netconvert \
+  --node-files="$DATA_DIR/hangzhou_4x4_gudang_18041610_1h.nod.xml" \
+  --edge-files="$DATA_DIR/hangzhou_4x4_gudang_18041610_1h_ped.edg.xml" \
+  --connection-files="$DATA_DIR/hangzhou_4x4_gudang_18041610_1h_ped.con.xml" \
+  --tllogic-files="$DATA_DIR/hangzhou_4x4_gudang_18041610_1h.tll.xml" \
+  --output-file="$DATA_DIR/hangzhou_4x4_gudang_18041610_1h_ped.net.xml"
+
+python3 - "$DATA_DIR/hangzhou_4x4_gudang_18041610_1h_ped.net.xml" <<'PY'
+from pathlib import Path
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+net_path = Path(sys.argv[1])
+text = net_path.read_text()
+
+new_phases = '''        <phase duration="30" state="sssGGGrrrsssrrrrrrsssGGGrrrsssrrrrrrrGrG"/>
+        <phase duration="5"  state="sssrrrrrrsssrrrrrrsssrrrrrrsssrrrrrrrrrr"/>
+        <phase duration="30" state="sssrrrGGGsssrrrrrrsssrrrGGGsssrrrrrrrrrr"/>
+        <phase duration="5"  state="sssrrrrrrsssrrrrrrsssrrrrrrsssrrrrrrrrrr"/>
+        <phase duration="30" state="sssrrrrrrsssGGGrrrsssrrrrrrsssGGGrrrGrGr"/>
+        <phase duration="5"  state="sssrrrrrrsssrrrrrrsssrrrrrrsssrrrrrrrrrr"/>
+        <phase duration="30" state="sssrrrrrrsssrrrGGGsssrrrrrrsssrrrGGGrrrr"/>
+        <phase duration="5"  state="sssrrrrrrsssrrrrrrsssrrrrrrsssrrrrrrrrrr"/>'''
+
+pattern = re.compile(
+    r'(<tlLogic id="intersection_[1-4]_[1-4]" type="static" programID="0" offset="0">\n)'
+    r'(?:        <phase [^\n]+/>\n)+'
+    r'(    </tlLogic>)'
+)
+text, count = pattern.subn(r'\1' + new_phases + '\n' + r'\2', text)
+if count != 16:
+    raise SystemExit(f"expected to patch 16 tlLogic blocks, patched {count}")
+net_path.write_text(text)
+
+root = ET.parse(net_path).getroot()
+ped_lanes = {
+    lane.attrib["id"]
+    for lane in root.findall(".//lane")
+    if lane.attrib.get("allow") == "pedestrian"
+}
+
+bad = []
+usable_pairs = set()
+for conn in root.findall("connection"):
+    from_edge = conn.attrib.get("from")
+    to_edge = conn.attrib.get("to")
+    from_lane = conn.attrib.get("fromLane")
+    to_lane = conn.attrib.get("toLane")
+    if not from_edge or not to_edge or from_lane is None or to_lane is None:
+        continue
+    if from_edge.startswith(":") or to_edge.startswith(":"):
+        continue
+
+    from_lane_id = f"{from_edge}_{from_lane}"
+    to_lane_id = f"{to_edge}_{to_lane}"
+    if from_lane_id in ped_lanes or to_lane_id in ped_lanes:
+        bad.append((from_edge, to_edge, from_lane_id, to_lane_id))
+    else:
+        usable_pairs.add((from_edge, to_edge))
+
+required_pair = ("road_4_1_1", "road_4_2_0")
+if required_pair not in usable_pairs:
+    raise SystemExit(
+        "missing vehicle-usable connection "
+        f"{required_pair[0]} -> {required_pair[1]}"
+    )
+if bad:
+    sample = "; ".join(
+        f"{fr}->{to} via {fl}->{tl}" for fr, to, fl, tl in bad[:5]
+    )
+    raise SystemExit(
+        f"{len(bad)} external connections touch pedestrian-only lanes: {sample}"
+    )
+
+print("[ped-net] patched 8-phase tlLogic for 16 intersections")
+print("[ped-net] vehicle-lane connection validation passed")
+PY

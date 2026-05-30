@@ -1,0 +1,69 @@
+includes:
+  - configs/sumo_direct/base.yml
+
+task:
+  description: LLM-as-controller single test run (pseudo-dual-LLM)
+  task_name: llm_tsc
+
+model:
+  name: llm_controller
+  run_model: True
+  graphic: False
+
+  # ── LLM inference ────────────────────────────────────────────────────────
+  llm:
+    model_path:             /share/home/u07102/liyuxiang/LLM/gemma-4-31B-it
+    max_model_len:          4096
+    temperature:            0.1
+    top_p:                  0.9
+    max_tokens:             512
+    tensor_parallel_size:   2
+    gpu_memory_utilization: 0.85
+    dtype:                  bfloat16
+
+  # ── Decision ─────────────────────────────────────────────────────────────
+  duration_min:         5
+  duration_max:         40
+  duration_clip_default: 10
+  use_llm_herald:       true   # false → use only algorithmic herald
+  herald_lookahead_seconds: 15.0
+  neighbor_K:           4
+  wait_guard_enabled:   true
+
+  # ── Multi-objective thresholds (used in prompt, not as loss weights) ──────
+  weight_queue_length:  -0.5     # HIGH  — used only for paper provenance
+  weight_max_wait:      -0.15    # HIGH  (overridden to HIGH in prompt)
+  weight_over_limit:    -0.25    # MEDIUM
+  wait_soft_limit:      60.0
+  wait_hard_limit:      90.0
+  huber_delta:          30.0
+  wait_count_threshold: 60.0
+  max_penalty_cap:      2000.0
+  dynamic_wait_limits:  false
+  dynamic_wait_window:  200
+  dynamic_wait_soft_sigma: 1.0
+  dynamic_wait_hard_sigma: 2.5
+  dynamic_wait_min_gap: 1.0
+
+  # ── Pedestrian ────────────────────────────────────────────────────────────
+  ped_reward_weight:    0.3
+  ped_approach_weight:  0.5
+  ped_soft_limit:       20.0
+  ped_hard_limit:       45.0
+  ped_huber_delta:      15.0
+
+trainer:
+  # LLMTestTrainer overrides action_interval to 1 internally;
+  # these values are still parsed by BaseTrainer.
+  episodes:       1
+  steps:          3600
+  test_steps:     3600
+  action_interval: 1
+  yellow_length:  5
+  buffer_size:    1
+  learning_start: 999999
+  update_model_rate: 1
+  update_target_rate: 1
+  eval_interval:  1
+  save_rate:      1
+  test_network:   ""

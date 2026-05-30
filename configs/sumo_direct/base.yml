@@ -1,0 +1,58 @@
+task:
+  description: Pure SUMO training for pedestrian-aware fair TSC
+  task_name: sumo_direct
+
+world:
+  interval: 1.0
+  seed: 42
+  dir: data/
+  saveReplay: False
+  no_warning: True
+  gui: False
+  rlTrafficLight: True
+
+trainer:
+  episodes: 200
+  steps: 3600
+  test_steps: 3600
+  action_interval: 10
+  yellow_length: 5
+
+  learning_start: 2000
+  buffer_size: 15000
+  update_model_rate: 1
+  update_target_rate: 10
+  eval_interval: 5
+  save_rate: 10
+  single_wait_threshold_sec: 120.0
+
+  # Optional zero-shot generalization test network.
+  # Empty means eval/final test use the same network as training.
+  test_network: ""
+
+model:
+  name: "non-rl"
+  train_model: False
+  test_model: True
+  load_model: False
+  graphic: False
+  vehicle_max: 1
+  learning_rate: 0.001
+  batch_size: 64
+  gamma: 0.98
+  epsilon: 0.1
+  epsilon_decay: 0.9995
+  epsilon_min: 0.01
+  grad_clip: 0.5
+  one_hot: False
+  phase: False
+
+logger:
+  root_dir: "data/output_data/"
+  log_dir: "logger/"
+  replay_dir: "replay/"
+  model_dir: "model/"
+  data_dir: "dataset/"
+  save_model: True
+  save_rate: 10
+  attention: False
